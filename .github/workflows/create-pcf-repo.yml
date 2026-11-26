@@ -1,0 +1,166 @@
+# Creates a new PCF repository from an Issue Form ("New repository: Dynamics 365 PCF control").
+#
+# Setup (once):
+#   - Secret REPO_FACTORY_TOKEN: PAT able to create repos for the owner
+#     (fine-grained: All repositories + Administration RW + Contents RW; or classic: "repo").
+#   - Repo TEMPLATE_REPO (below) exists and is marked as a template.
+#
+# Retry after an error: edit the issue, then close and reopen it.
+name: Create PCF repository
+
+on:
+  issues:
+    types: [opened, reopened]
+
+permissions:
+  contents: write   # commit pcf-kit/publishers.json back to this repo
+  issues: write     # comment on / close the request issue
+
+concurrency:
+  group: pcf-publishers   # one run at a time: serializes publishers.json updates
+  cancel-in-progress: false
+
+env:
+  OWNER: ${{ github.repository_owner }}
+  TEMPLATE_REPO: template-pcf-d365
+  VISIBILITY: private
+
+jobs:
+  create:
+    if: contains(github.event.issue.labels.*.name, 'new-pcf-repo')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (latest default branch, not the event SHA)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # User input only ever reaches scripts through env vars (no ${{ }} inside run: -> no script injection).
+      - name: Parse issue form
+        id: form
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node .github/scripts/parse-issue.js
+
+      - name: Validate repository name
+        env:
+          GH_TOKEN: ${{ secrets.REPO_FACTORY_TOKEN }}
+          REPO: ${{ steps.form.outputs.repo_name }}
+        run: |
+          [[ -n "$GH_TOKEN" ]] || { echo "::error::Secret REPO_FACTORY_TOKEN is not set."; exit 1; }
+          [[ "$REPO" =~ ^[A-Za-z0-9._-]{1,100}$ ]] || { echo "::error::Invalid repository name: '$REPO'"; exit 1; }
+          if gh api "repos/$OWNER/$REPO" --silent 2>/dev/null; then
+            echo "::error::Repository $OWNER/$REPO already exists."; exit 1
+          fi
+
+      - name: Generate PCF project (PCF Implementation Kit)
+        id: gen
+        env:
+          IN_PUBLISHER_NAME: ${{ steps.form.outputs.publisher_name }}
+          IN_PUBLISHER_PREFIX: ${{ steps.form.outputs.publisher_prefix }}
+          IN_PUBLISHER_DISPLAY_NAME: ${{ steps.form.outputs.publisher_display_name }}
+          IN_NAMESPACE: ${{ steps.form.outputs.namespace }}
+          IN_SOLUTION_NAME: ${{ steps.form.outputs.solution_name }}
+          IN_CONTROL_NAME: ${{ steps.form.outputs.control_name }}
+        run: |
+          bash pcf-kit/new-pcf-project.sh \
+            --publisher-name         "$IN_PUBLISHER_NAME" \
+            --publisher-prefix       "$IN_PUBLISHER_PREFIX" \
+            --publisher-display-name "$IN_PUBLISHER_DISPLAY_NAME" \
+            --namespace              "$IN_NAMESPACE" \
+            --solution-name          "$IN_SOLUTION_NAME" \
+            --control-name           "$IN_CONTROL_NAME" \
+            --registry-path          pcf-kit/publishers.json \
+            --output-path            "$RUNNER_TEMP/out"
+
+      - name: Create repository from template
+        env:
+          GH_TOKEN: ${{ secrets.REPO_FACTORY_TOKEN }}
+          REPO: ${{ steps.form.outputs.repo_name }}
+          DESCRIPTION: ${{ steps.form.outputs.repo_description }}
+        run: |
+          gh repo create "$OWNER/$REPO" --template "$OWNER/$TEMPLATE_REPO" "--$VISIBILITY" \
+            --description "${DESCRIPTION:-Dynamics 365 PCF control}"
+          # Copying the template is asynchronous: wait until the default branch exists.
+          for i in $(seq 1 30); do
+            if git ls-remote --exit-code "https://x-access-token:${GH_TOKEN}@github.com/$OWNER/$REPO.git" HEAD >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          echo "::error::Repository was created but the template content did not appear in time."; exit 1
+
+      - name: Push generated project
+        env:
+          GH_TOKEN: ${{ secrets.REPO_FACTORY_TOKEN }}
+          REPO: ${{ steps.form.outputs.repo_name }}
+          PROJECT_PATH: ${{ steps.gen.outputs.project_path }}
+          SOLUTION: ${{ steps.gen.outputs.solution_name }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+        run: |
+          git clone "https://x-access-token:${GH_TOKEN}@github.com/$OWNER/$REPO.git" "$RUNNER_TEMP/repo"
+          cp -a "$PROJECT_PATH/." "$RUNNER_TEMP/repo/"
+          cd "$RUNNER_TEMP/repo"
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: scaffold PCF project $SOLUTION" -m "Requested in $ISSUE_URL"
+          git push origin HEAD
+
+      - name: Add topics
+        env:
+          GH_TOKEN: ${{ secrets.REPO_FACTORY_TOKEN }}
+          REPO: ${{ steps.form.outputs.repo_name }}
+          PUBLISHER: ${{ steps.gen.outputs.publisher_name }}
+        run: |
+          pub_topic="publisher-$(tr 'A-Z_' 'a-z-' <<<"$PUBLISHER" | cut -c1-40)"
+          gh repo edit "$OWNER/$REPO" \
+            --add-topic dynamics365 --add-topic power-platform --add-topic pcf --add-topic "$pub_topic"
+
+      - name: Save publisher registry
+        env:
+          SOLUTION: ${{ steps.gen.outputs.solution_name }}
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pcf-kit/publishers.json
+          if git diff --cached --quiet; then echo "Registry unchanged."; exit 0; fi
+          git commit -m "chore: register publisher used by $SOLUTION"
+          git push
+
+      - name: Comment and close issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          REPO: ${{ steps.form.outputs.repo_name }}
+          CONTROL: ${{ steps.form.outputs.namespace }}.${{ steps.gen.outputs.control_name }}
+          SOLUTION: ${{ steps.gen.outputs.solution_name }}
+          PUBLISHER: ${{ steps.gen.outputs.publisher_name }}
+          PREFIX: ${{ steps.gen.outputs.publisher_prefix }}
+          CREATED: ${{ steps.gen.outputs.publisher_created }}
+        run: |
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "$(cat <<EOF
+          ✅ Repository created: https://github.com/$OWNER/$REPO
+
+          | Item | Value |
+          |---|---|
+          | Control | \`$CONTROL\` |
+          | Solution | \`$SOLUTION\` |
+          | Publisher | \`$PUBLISHER\` (prefix \`$PREFIX\`, new: $CREATED) |
+
+          The first CI run in the new repo builds the solution \`.zip\` (see its Actions tab).
+          EOF
+          )"
+          gh issue close "$ISSUE" -R "$GITHUB_REPOSITORY" --reason completed
+
+      - name: Report failure on the issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$ISSUE" -R "$GITHUB_REPOSITORY" --body "❌ Could not create the repository. See the error in the [workflow run]($RUN_URL). Fix the issue fields (edit), then close and reopen the issue to retry."

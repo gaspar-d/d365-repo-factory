@@ -1,0 +1,80 @@
+name: "New repository: Dynamics 365 PCF control"
+description: Creates a new repository with a PCF control + Dataverse Solution, ready to build.
+title: "[New repo] PCF: "
+labels: ["new-pcf-repo"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill in the fields below and submit. A workflow will create the repository and comment
+        here with the link (takes ~1 minute). If something is wrong, it comments the error:
+        edit the issue, then close and reopen it to retry.
+
+  - type: input
+    id: repo_name
+    attributes:
+      label: Repository name
+      description: "Letters, numbers, '-', '_' and '.' only."
+      placeholder: pcf-account-risk-indicator
+    validations:
+      required: true
+
+  - type: textarea
+    id: repo_description
+    attributes:
+      label: Repository description
+      placeholder: PCF control that shows the account risk score as a gauge.
+    validations:
+      required: false
+
+  - type: input
+    id: publisher_name
+    attributes:
+      label: Publisher (unique name)
+      description: Existing publisher, or a new one (then also fill the prefix below).
+      placeholder: contoso
+    validations:
+      required: true
+
+  - type: input
+    id: publisher_prefix
+    attributes:
+      label: Publisher prefix (only for a NEW publisher)
+      description: "2-8 lowercase characters, starting with a letter. Ignored if the publisher already exists."
+      placeholder: cto
+    validations:
+      required: false
+
+  - type: input
+    id: publisher_display_name
+    attributes:
+      label: Publisher display name (only for a NEW publisher)
+      placeholder: Contoso
+    validations:
+      required: false
+
+  - type: input
+    id: namespace
+    attributes:
+      label: Control namespace
+      placeholder: Contoso.Controls
+    validations:
+      required: true
+
+  - type: input
+    id: solution_name
+    attributes:
+      label: Solution unique name
+      description: Letters, numbers and '_' only.
+      placeholder: ContosoRiskIndicator
+    validations:
+      required: true
+
+  - type: input
+    id: control_name
+    attributes:
+      label: Control name (optional)
+      description: Defaults to the solution name.
+      placeholder: AccountRiskIndicator
+    validations:
+      required: false
