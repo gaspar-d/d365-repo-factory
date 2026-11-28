@@ -74,7 +74,7 @@ body:
     id: control_name
     attributes:
       label: Control name (optional)
-      description: Defaults to the solution name.
+      description: "Defaults to <solution name>Control. Must differ from the solution name."
       placeholder: AccountRiskIndicator
     validations:
       required: false

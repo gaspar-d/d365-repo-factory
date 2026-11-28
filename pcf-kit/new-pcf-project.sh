@@ -317,9 +317,11 @@ P_DESC="$(json_get "$PUBLISHER_JSON" description)"
 #  2. Nomes, GUIDs e caminhos
 # =====================================================================================
 if [[ -z "$CONTROL_NAME" ]]; then
-  CONTROL_NAME="${SOLUTION_NAME//[^A-Za-z0-9]/}"
+  CONTROL_NAME="${SOLUTION_NAME//[^A-Za-z0-9]/}Control"   # suffix: .pcfproj and .cdsproj names must differ
   [[ "$CONTROL_NAME" =~ ^[A-Za-z] ]] || CONTROL_NAME="Pcf$CONTROL_NAME"
 fi
+# NuGet restore fails with "Ambiguous project name" if <Control>.pcfproj and <Solution>.cdsproj share a name.
+[[ "${CONTROL_NAME,,}" != "${SOLUTION_NAME,,}" ]] || die "--control-name não pode ser igual ao --solution-name ('$SOLUTION_NAME')."
 SOLUTION_DISPLAY_NAME="${SOLUTION_DISPLAY_NAME:-$SOLUTION_NAME}"
 
 PROJECT_ROOT="$OUTPUT_PATH/$SOLUTION_NAME"
