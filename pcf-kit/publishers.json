@@ -1,1 +1,9 @@
-[]
+[
+  {
+    "uniqueName": "demopub",
+    "friendlyName": "Demo Publisher",
+    "prefix": "dmo",
+    "optionValuePrefix": 98685,
+    "description": "Publisher demopub"
+  }
+]
