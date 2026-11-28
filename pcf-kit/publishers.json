@@ -5,5 +5,12 @@
     "prefix": "dmo",
     "optionValuePrefix": 98685,
     "description": "Publisher demopub"
+  },
+  {
+    "uniqueName": "whatsapublisher",
+    "friendlyName": "publisherdisplay",
+    "prefix": "pref",
+    "optionValuePrefix": 49718,
+    "description": "Publisher whatsapublisher"
   }
 ]
