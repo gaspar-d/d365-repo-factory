@@ -1,5 +1,12 @@
 [
   {
+    "uniqueName": "control",
+    "friendlyName": "ctp",
+    "prefix": "ctp",
+    "optionValuePrefix": 90659,
+    "description": "Publisher control"
+  },
+  {
     "uniqueName": "demopub",
     "friendlyName": "Demo Publisher",
     "prefix": "dmo",
