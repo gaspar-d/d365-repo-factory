@@ -1,5 +1,12 @@
 [
   {
+    "uniqueName": "asdfasdf",
+    "friendlyName": "zxcvzxcv",
+    "prefix": "wqerqwer",
+    "optionValuePrefix": 95662,
+    "description": "Publisher asdfasdf"
+  },
+  {
     "uniqueName": "control",
     "friendlyName": "ctp",
     "prefix": "ctp",
