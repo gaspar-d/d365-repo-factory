@@ -21,6 +21,13 @@
     "description": "Publisher demopub"
   },
   {
+    "uniqueName": "qerqwer",
+    "friendlyName": "ert",
+    "prefix": "ert",
+    "optionValuePrefix": 87423,
+    "description": "Publisher qerqwer"
+  },
+  {
     "uniqueName": "whatsapublisher",
     "friendlyName": "publisherdisplay",
     "prefix": "pref",
